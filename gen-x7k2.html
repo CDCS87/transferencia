@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Generador de links</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #f2f4f7; color: #1d2433; padding: 18px 14px 40px;
+    display: flex; justify-content: center;
+  }
+  .wrap { width: 100%; max-width: 460px; }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  .sub { color: #6b7487; font-size: 14px; margin-bottom: 16px; }
+  .box { background: #fff; border-radius: 16px; padding: 16px; margin-bottom: 14px;
+         box-shadow: 0 4px 16px rgba(20,30,50,.06); }
+  label { display: block; font-size: 13px; font-weight: 600; color: #4a5368; margin: 12px 0 5px; }
+  label:first-child { margin-top: 0; }
+  label span { font-weight: 400; color: #8a92a3; }
+  input, select {
+    width: 100%; padding: 12px; font-size: 16px; border: 1.5px solid #d8dde5;
+    border-radius: 10px; background: #fff; color: #1d2433;
+  }
+  input:focus, select:focus { outline: none; border-color: #1f6f5c; }
+  .btn {
+    width: 100%; border: 0; border-radius: 12px; padding: 14px; font-size: 16px;
+    font-weight: 700; cursor: pointer; margin-top: 10px;
+  }
+  .main { background: #1f6f5c; color: #fff; margin-top: 16px; }
+  .sec { background: #e7f2ef; color: #1f6f5c; }
+  .link { font-family: ui-monospace, Menlo, monospace; font-size: 13px; word-break: break-all;
+          background: #f6f7f9; border-radius: 10px; padding: 12px; }
+  .meta { font-size: 13px; margin-top: 8px; color: #4a5368; }
+  .warn { color: #b3261e; font-weight: 600; }
+  canvas { display: block; margin: 14px auto 0; width: 220px; height: 220px; image-rendering: pixelated; }
+  .hidden { display: none; }
+  details { font-size: 13px; color: #6b7487; }
+  details summary { cursor: pointer; font-weight: 600; }
+  .row2 { display: flex; gap: 8px; }
+  .row2 .btn { flex: 1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Generador de links NFC</h1>
+  <p class="sub">Llena los datos del vendedor y graba el link en el tag.</p>
+
+  <div class="box">
+    <label>Nombre del negocio <span>(opcional, aparece como título)</span></label>
+    <input id="g" placeholder="Empanadas Don Juan">
+
+    <label>Nombre del titular</label>
+    <input id="n" placeholder="Juan Pérez Soto">
+
+    <label>RUT</label>
+    <input id="r" placeholder="12.345.678-9" inputmode="text">
+
+    <label>Banco</label>
+    <select id="b">
+      <option>BancoEstado</option><option>Banco de Chile</option><option>Santander</option>
+      <option>BCI</option><option>Scotiabank</option><option>Itaú</option>
+      <option>Banco Falabella</option><option>Banco Ripley</option><option>Banco Security</option>
+      <option>BICE</option><option>Banco Consorcio</option><option>Banco Internacional</option>
+      <option>Coopeuch</option><option>Mercado Pago</option><option>Tenpo</option>
+      <option>MACH</option><option>Prepago Los Héroes</option><option value="__otro">Otro…</option>
+    </select>
+    <input id="bOtro" class="hidden" placeholder="Nombre del banco" style="margin-top:8px">
+
+    <label>Tipo de cuenta</label>
+    <select id="t">
+      <option>Cuenta RUT</option><option>Cuenta Corriente</option>
+      <option>Cuenta Vista</option><option>Cuenta de Ahorro</option>
+    </select>
+
+    <label>Número de cuenta</label>
+    <input id="c" placeholder="12345678" inputmode="numeric">
+
+    <label>Correo <span>(opcional)</span></label>
+    <input id="e" type="email" placeholder="correo@ejemplo.cl">
+
+    <label>WhatsApp para comprobante <span>(opcional, con 56)</span></label>
+    <input id="w" placeholder="56912345678" inputmode="tel">
+
+    <button class="btn main" id="gen">Generar link y QR</button>
+  </div>
+
+  <div class="box hidden" id="res">
+    <div class="link" id="link"></div>
+    <div class="meta" id="meta"></div>
+    <div class="row2">
+      <button class="btn sec" id="copy">Copiar link</button>
+      <button class="btn sec" id="test">Probar</button>
+    </div>
+    <canvas id="qr" width="660" height="660"></canvas>
+    <button class="btn sec" id="dl">Descargar QR (PNG)</button>
+  </div>
+
+  <div class="box">
+    <details>
+      <summary>Configuración</summary>
+      <label style="margin-top:10px">Dirección de la página del cliente</label>
+      <input id="base" placeholder="https://tunombre.github.io/">
+      <p class="meta">Por defecto usa la carpeta donde está este generador.</p>
+    </details>
+  </div>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  var defBase = location.href.split('?')[0].replace(/[^\/]*$/, '');
+  try { $('base').value = localStorage.getItem('nfc_base') || defBase; } catch (e) { $('base').value = defBase; }
+  $('base').addEventListener('change', function () {
+    try { localStorage.setItem('nfc_base', this.value.trim()); } catch (e) {}
+  });
+
+  $('b').addEventListener('change', function () {
+    $('bOtro').classList.toggle('hidden', this.value !== '__otro');
+  });
+
+  var actual = '';
+
+  $('gen').addEventListener('click', function () {
+    var banco = $('b').value === '__otro' ? $('bOtro').value.trim() : $('b').value;
+    var datos = {
+      g: $('g').value.trim(), n: $('n').value.trim(), r: $('r').value.trim(),
+      b: banco, t: $('t').value, c: $('c').value.trim(),
+      e: $('e').value.trim(), w: $('w').value.replace(/[^0-9]/g, '')
+    };
+    if (!datos.n || !datos.r || !datos.c || !datos.b) {
+      alert('Faltan datos: nombre, RUT, banco y número de cuenta son obligatorios.');
+      return;
+    }
+    var qs = new URLSearchParams();
+    Object.keys(datos).forEach(function (k) { if (datos[k]) qs.set(k, datos[k]); });
+
+    var base = ($('base').value.trim() || defBase);
+    if (!/\/$/.test(base) && !/\.html?$/.test(base)) base += '/';
+    actual = base + '?' + qs.toString();
+
+    $('link').textContent = actual;
+    var bytes = new TextEncoder().encode(actual).length;
+    var tag;
+    if (bytes <= 130) tag = 'Cabe en NTAG213, NTAG215 o NTAG216.';
+    else if (bytes <= 490) tag = 'Usa NTAG215 o NTAG216 (no cabe en NTAG213).';
+    else if (bytes <= 850) tag = 'Usa NTAG216.';
+    else tag = '<span class="warn">Demasiado largo para un tag: acorta el nombre o quita campos opcionales.</span>';
+    $('meta').innerHTML = 'Largo: ' + bytes + ' bytes. ' + tag;
+
+    dibujarQR(actual);
+    $('res').classList.remove('hidden');
+    $('res').scrollIntoView({ behavior: 'smooth' });
+  });
+
+  function dibujarQR(texto) {
+    var cv = $('qr'), ctx = cv.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+    if (typeof qrcode !== 'function') {
+      ctx.fillStyle = '#b3261e'; ctx.font = '28px sans-serif';
+      ctx.fillText('Sin conexión para el QR', 150, 330);
+      return;
+    }
+    var qr = qrcode(0, 'M');
+    qr.addData(unescape(encodeURIComponent(texto)));
+    qr.make();
+    var n = qr.getModuleCount(), margen = 4;
+    var celda = Math.floor(cv.width / (n + margen * 2));
+    var off = Math.floor((cv.width - celda * n) / 2);
+    ctx.fillStyle = '#000';
+    for (var y = 0; y < n; y++)
+      for (var x = 0; x < n; x++)
+        if (qr.isDark(y, x)) ctx.fillRect(off + x * celda, off + y * celda, celda, celda);
+  }
+
+  $('copy').addEventListener('click', function () {
+    var b = this;
+    var ok = function () { b.textContent = 'Copiado ✓'; setTimeout(function () { b.textContent = 'Copiar link'; }, 1500); };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(actual).then(ok);
+    else {
+      var ta = document.createElement('textarea'); ta.value = actual; document.body.appendChild(ta);
+      ta.select(); try { document.execCommand('copy'); ok(); } catch (e) {} document.body.removeChild(ta);
+    }
+  });
+
+  $('test').addEventListener('click', function () { window.open(actual, '_blank'); });
+
+  $('dl').addEventListener('click', function () {
+    var a = document.createElement('a');
+    var nombre = ($('g').value || $('n').value || 'qr').toLowerCase()
+      .normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-');
+    a.download = 'qr-' + nombre + '.png';
+    a.href = $('qr').toDataURL('image/png');
+    a.click();
+  });
+})();
+</script>
+</body>
+</html>
