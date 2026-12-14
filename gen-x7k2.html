@@ -136,21 +136,38 @@
       alert('Faltan datos: nombre, RUT, banco y número de cuenta son obligatorios.');
       return;
     }
-    var qs = new URLSearchParams();
-    Object.keys(datos).forEach(function (k) { if (datos[k]) qs.set(k, datos[k]); });
+    // Formato corto: ?d=nombre~rut~banco~tipo~cuenta~correo~negocio~whatsapp
+    var BANCOS = ['BancoEstado','Banco de Chile','Santander','BCI','Scotiabank','Itaú',
+      'Banco Falabella','Banco Ripley','Banco Security','BICE','Banco Consorcio',
+      'Banco Internacional','Coopeuch','Mercado Pago','Tenpo','MACH','Prepago Los Héroes'];
+    var TIPOS = ['Cuenta RUT','Cuenta Corriente','Cuenta Vista','Cuenta de Ahorro'];
+
+    var rut = datos.r.replace(/[.\s]/g, '').toUpperCase();
+    var bi = BANCOS.indexOf(datos.b);
+    var ti = TIPOS.indexOf(datos.t);
+    var cuenta = datos.c.replace(/[\s.-]/g, '');
+    // En Cuenta RUT, si el número es el RUT sin dígito verificador, no se envía
+    if (datos.t === 'Cuenta RUT' && cuenta === rut.split('-')[0]) cuenta = '';
+
+    var campos = [datos.n, rut, bi >= 0 ? bi.toString(36) : datos.b,
+                  ti >= 0 ? String(ti) : datos.t, cuenta, datos.e, datos.g, datos.w];
+    while (campos.length && !campos[campos.length - 1]) campos.pop();
+    var d = campos.map(function (s) {
+      return encodeURIComponent(String(s).replace(/~/g, '-')).replace(/%20/g, '+').replace(/%40/g, '@');
+    }).join('~');
 
     var base = ($('base').value.trim() || defBase);
     if (!/\/$/.test(base) && !/\.html?$/.test(base)) base += '/';
-    actual = base + '?' + qs.toString();
+    actual = base + '?d=' + d;
 
     $('link').textContent = actual;
-    var bytes = new TextEncoder().encode(actual).length;
+    // En el tag, "https://" se guarda como 1 byte
+    var bytes = new TextEncoder().encode(actual.replace(/^https?:\/\/(www\.)?/, '')).length + 1;
     var tag;
-    if (bytes <= 130) tag = 'Cabe en NTAG213, NTAG215 o NTAG216.';
-    else if (bytes <= 490) tag = 'Usa NTAG215 o NTAG216 (no cabe en NTAG213).';
-    else if (bytes <= 850) tag = 'Usa NTAG216.';
-    else tag = '<span class="warn">Demasiado largo para un tag: acorta el nombre o quita campos opcionales.</span>';
-    $('meta').innerHTML = 'Largo: ' + bytes + ' bytes. ' + tag;
+    if (bytes <= 130) tag = 'Cabe en NTAG213 ✓';
+    else if (bytes <= 140) tag = '<span class="warn">Justo en el límite de NTAG213: pruébalo antes.</span>';
+    else tag = '<span class="warn">No cabe en NTAG213: quita el correo o el nombre del negocio.</span>';
+    $('meta').innerHTML = 'Largo en el tag: ' + bytes + ' bytes. ' + tag;
 
     dibujarQR(actual);
     $('res').classList.remove('hidden');
