@@ -62,8 +62,32 @@
 
 <script>
 (function () {
-  var p = new URLSearchParams(location.search);
-  var get = function (k) { return (p.get(k) || '').trim(); };
+  // Formato corto: ?d=nombre~rut~banco~tipo~cuenta~correo~negocio~whatsapp
+  var BANCOS = ['BancoEstado','Banco de Chile','Santander','BCI','Scotiabank','Itaú',
+    'Banco Falabella','Banco Ripley','Banco Security','BICE','Banco Consorcio',
+    'Banco Internacional','Coopeuch','Mercado Pago','Tenpo','MACH','Prepago Los Héroes'];
+  var TIPOS = ['Cuenta RUT','Cuenta Corriente','Cuenta Vista','Cuenta de Ahorro'];
+
+  var datos = {};
+  var m = location.search.match(/[?&]d=([^&]*)/);
+  if (m) {
+    var partes = m[1].split('~').map(function (s) {
+      try { return decodeURIComponent(s.replace(/\+/g, ' ')).trim(); } catch (e) { return s; }
+    });
+    var keys = ['n', 'r', 'b', 't', 'c', 'e', 'g', 'w'];
+    keys.forEach(function (k, i) { datos[k] = partes[i] || ''; });
+    if (/^[0-9a-z]$/.test(datos.b) && BANCOS[parseInt(datos.b, 36)]) datos.b = BANCOS[parseInt(datos.b, 36)];
+    if (/^[0-9]$/.test(datos.t) && TIPOS[+datos.t]) datos.t = TIPOS[+datos.t];
+    // Cuenta RUT sin número: se usa el RUT sin dígito verificador
+    if (!datos.c && datos.t === 'Cuenta RUT' && datos.r) datos.c = datos.r.split('-')[0].replace(/\D/g, '');
+    // RUT con puntos para mostrar
+    var rm = datos.r.replace(/\./g, '').match(/^(\d+)-?([\dkK])$/);
+    if (rm) datos.r = rm[1].replace(/\B(?=(\d{3})+(?!\d))/g, '.') + '-' + rm[2].toUpperCase();
+  } else {
+    var p = new URLSearchParams(location.search);
+    ['n', 'r', 'b', 't', 'c', 'e', 'g', 'w'].forEach(function (k) { datos[k] = p.get(k) || ''; });
+  }
+  var get = function (k) { return (datos[k] || '').trim(); };
 
   var negocio = get('g');
   var campos = [
