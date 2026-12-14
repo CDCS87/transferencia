@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Generador de links</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -13,19 +14,24 @@
     background: #f2f4f7; color: #1d2433; padding: 18px 14px 40px;
     display: flex; justify-content: center;
   }
-  .wrap { width: 100%; max-width: 460px; }
+  .wrap { width: 100%; max-width: 520px; }
   h1 { font-size: 22px; margin-bottom: 4px; }
+  h2 { font-size: 17px; margin-bottom: 10px; }
   .sub { color: #6b7487; font-size: 14px; margin-bottom: 16px; }
   .box { background: #fff; border-radius: 16px; padding: 16px; margin-bottom: 14px;
          box-shadow: 0 4px 16px rgba(20,30,50,.06); }
   label { display: block; font-size: 13px; font-weight: 600; color: #4a5368; margin: 12px 0 5px; }
   label:first-child { margin-top: 0; }
   label span { font-weight: 400; color: #8a92a3; }
-  input, select {
+  input, select, textarea {
     width: 100%; padding: 12px; font-size: 16px; border: 1.5px solid #d8dde5;
-    border-radius: 10px; background: #fff; color: #1d2433;
+    border-radius: 10px; background: #fff; color: #1d2433; font-family: inherit;
   }
-  input:focus, select:focus { outline: none; border-color: #1f6f5c; }
+  textarea { min-height: 70px; resize: vertical; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: #1f6f5c; }
+  .chk { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #4a5368;
+         margin-top: 6px; font-weight: 500; }
+  .chk input { width: 18px; height: 18px; padding: 0; flex-shrink: 0; }
   .btn {
     width: 100%; border: 0; border-radius: 12px; padding: 14px; font-size: 16px;
     font-weight: 700; cursor: pointer; margin-top: 10px;
@@ -36,12 +42,15 @@
           background: #f6f7f9; border-radius: 10px; padding: 12px; }
   .meta { font-size: 13px; margin-top: 8px; color: #4a5368; }
   .warn { color: #b3261e; font-weight: 600; }
-  canvas { display: block; margin: 14px auto 0; width: 220px; height: 220px; image-rendering: pixelated; }
+  #qr { display: block; margin: 14px auto 0; width: 200px; height: 200px; }
+  #card { display: block; width: 100%; height: auto; margin-top: 12px;
+          border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.12); }
   .hidden { display: none; }
   details { font-size: 13px; color: #6b7487; }
   details summary { cursor: pointer; font-weight: 600; }
   .row2 { display: flex; gap: 8px; }
   .row2 .btn { flex: 1; }
+  .hint { font-size: 12px; color: #8a92a3; margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -50,9 +59,6 @@
   <p class="sub">Llena los datos del vendedor y graba el link en el tag.</p>
 
   <div class="box">
-    <label>Nombre del negocio <span>(opcional, aparece como título)</span></label>
-    <input id="g" placeholder="Empanadas Don Juan">
-
     <label>Nombre del titular</label>
     <input id="n" placeholder="Juan Pérez Soto">
 
@@ -79,16 +85,27 @@
     <label>Número de cuenta</label>
     <input id="c" placeholder="12345678" inputmode="numeric">
 
+    <label>Nombre del negocio <span>(opcional)</span></label>
+    <input id="g" placeholder="Empanadas Don Juan">
+    <label class="chk"><input type="checkbox" id="lg" checked> Incluir en el link</label>
+
     <label>Correo <span>(opcional)</span></label>
     <input id="e" type="email" placeholder="correo@ejemplo.cl">
+    <label class="chk"><input type="checkbox" id="le" checked> Incluir en el link</label>
 
     <label>WhatsApp para comprobante <span>(opcional, con 56)</span></label>
     <input id="w" placeholder="56912345678" inputmode="tel">
+    <label class="chk"><input type="checkbox" id="lw" checked> Incluir en el link</label>
 
-    <button class="btn main" id="gen">Generar link y QR</button>
+    <label>Datos extra <span>(solo en la tarjeta, no pesan en el link)</span></label>
+    <textarea id="x" placeholder="Instagram: @empanadasdonjuan&#10;Teléfono: +56 9 1234 5678"></textarea>
+    <p class="hint">Uno por línea, con el formato Etiqueta: valor.</p>
+
+    <button class="btn main" id="gen">Generar</button>
   </div>
 
   <div class="box hidden" id="res">
+    <h2>Link para el tag</h2>
     <div class="link" id="link"></div>
     <div class="meta" id="meta"></div>
     <div class="row2">
@@ -97,6 +114,24 @@
     </div>
     <canvas id="qr" width="660" height="660"></canvas>
     <button class="btn sec" id="dl">Descargar QR (PNG)</button>
+  </div>
+
+  <div class="box hidden" id="cardBox">
+    <h2>Tarjeta personalizada (media carta)</h2>
+    <label>Tipo de tarjeta</label>
+    <select id="modo">
+      <option value="ambos">QR + NFC</option>
+      <option value="qr">Solo QR</option>
+      <option value="nfc">Solo NFC</option>
+    </select>
+    <label class="chk"><input type="checkbox" id="c2"> Dos tarjetas por hoja</label>
+    <label>Color del banner</label>
+    <input id="col" type="color" value="#1f6f5c" style="height:48px;padding:4px">
+    <label>Imagen para el banner <span>(opcional)</span></label>
+    <input id="img" type="file" accept="image/*">
+    <button class="btn sec hidden" id="imgDel">Quitar imagen</button>
+    <canvas id="card" width="2362" height="1476"></canvas>
+    <button class="btn main" id="pdf">Descargar PDF</button>
   </div>
 
   <div class="box">
@@ -113,6 +148,20 @@
 (function () {
   var $ = function (id) { return document.getElementById(id); };
 
+  var BANCOS = ['BancoEstado','Banco de Chile','Santander','BCI','Scotiabank','Itaú',
+    'Banco Falabella','Banco Ripley','Banco Security','BICE','Banco Consorcio',
+    'Banco Internacional','Coopeuch','Mercado Pago','Tenpo','MACH','Prepago Los Héroes'];
+  var TIPOS = ['Cuenta RUT','Cuenta Corriente','Cuenta Vista','Cuenta de Ahorro'];
+  // Colores aproximados por banco; se pueden cambiar en el selector de color
+  var COLORES = {
+    'BancoEstado': '#e2690f', 'Banco de Chile': '#0b2f6b', 'Santander': '#d60000',
+    'BCI': '#1a2b4c', 'Scotiabank': '#d81e27', 'Itaú': '#ec7000',
+    'Banco Falabella': '#2e7d32', 'Banco Ripley': '#5b2c83', 'Banco Security': '#4a2a7a',
+    'BICE': '#13325b', 'Banco Consorcio': '#8f1d2c', 'Banco Internacional': '#0d47a1',
+    'Coopeuch': '#0a4a8a', 'Mercado Pago': '#0096d6', 'Tenpo': '#009e8e',
+    'MACH': '#6a2ce0', 'Prepago Los Héroes': '#c8102e'
+  };
+
   var defBase = location.href.split('?')[0].replace(/[^\/]*$/, '');
   try { $('base').value = localStorage.getItem('nfc_base') || defBase; } catch (e) { $('base').value = defBase; }
   $('base').addEventListener('change', function () {
@@ -121,36 +170,44 @@
 
   $('b').addEventListener('change', function () {
     $('bOtro').classList.toggle('hidden', this.value !== '__otro');
+    if (COLORES[this.value]) $('col').value = COLORES[this.value];
   });
+  $('col').value = COLORES[$('b').value];
 
   var actual = '';
+  var datos = null;
+  var banner = null;
+
+  function formatoRut(r) {
+    var m = r.replace(/[.\s]/g, '').match(/^(\d+)-?([\dkK])$/);
+    return m ? m[1].replace(/\B(?=(\d{3})+(?!\d))/g, '.') + '-' + m[2].toUpperCase() : r;
+  }
 
   $('gen').addEventListener('click', function () {
     var banco = $('b').value === '__otro' ? $('bOtro').value.trim() : $('b').value;
-    var datos = {
+    datos = {
       g: $('g').value.trim(), n: $('n').value.trim(), r: $('r').value.trim(),
       b: banco, t: $('t').value, c: $('c').value.trim(),
-      e: $('e').value.trim(), w: $('w').value.replace(/[^0-9]/g, '')
+      e: $('e').value.trim(), w: $('w').value.replace(/[^0-9]/g, ''),
+      x: $('x').value.split('\n').map(function (l) { return l.trim(); }).filter(Boolean)
     };
     if (!datos.n || !datos.r || !datos.c || !datos.b) {
       alert('Faltan datos: nombre, RUT, banco y número de cuenta son obligatorios.');
       return;
     }
-    // Formato corto: ?d=nombre~rut~banco~tipo~cuenta~correo~negocio~whatsapp
-    var BANCOS = ['BancoEstado','Banco de Chile','Santander','BCI','Scotiabank','Itaú',
-      'Banco Falabella','Banco Ripley','Banco Security','BICE','Banco Consorcio',
-      'Banco Internacional','Coopeuch','Mercado Pago','Tenpo','MACH','Prepago Los Héroes'];
-    var TIPOS = ['Cuenta RUT','Cuenta Corriente','Cuenta Vista','Cuenta de Ahorro'];
 
+    // Formato corto: ?d=nombre~rut~banco~tipo~cuenta~correo~negocio~whatsapp
     var rut = datos.r.replace(/[.\s]/g, '').toUpperCase();
     var bi = BANCOS.indexOf(datos.b);
     var ti = TIPOS.indexOf(datos.t);
     var cuenta = datos.c.replace(/[\s.-]/g, '');
-    // En Cuenta RUT, si el número es el RUT sin dígito verificador, no se envía
     if (datos.t === 'Cuenta RUT' && cuenta === rut.split('-')[0]) cuenta = '';
 
     var campos = [datos.n, rut, bi >= 0 ? bi.toString(36) : datos.b,
-                  ti >= 0 ? String(ti) : datos.t, cuenta, datos.e, datos.g, datos.w];
+                  ti >= 0 ? String(ti) : datos.t, cuenta,
+                  $('le').checked ? datos.e : '',
+                  $('lg').checked ? datos.g : '',
+                  $('lw').checked ? datos.w : ''];
     while (campos.length && !campos[campos.length - 1]) campos.pop();
     var d = campos.map(function (s) {
       return encodeURIComponent(String(s).replace(/~/g, '-')).replace(/%20/g, '+').replace(/%40/g, '@');
@@ -161,38 +218,234 @@
     actual = base + '?d=' + d;
 
     $('link').textContent = actual;
-    // En el tag, "https://" se guarda como 1 byte
     var bytes = new TextEncoder().encode(actual.replace(/^https?:\/\/(www\.)?/, '')).length + 1;
     var tag;
     if (bytes <= 130) tag = 'Cabe en NTAG213 ✓';
     else if (bytes <= 140) tag = '<span class="warn">Justo en el límite de NTAG213: pruébalo antes.</span>';
-    else tag = '<span class="warn">No cabe en NTAG213: quita el correo o el nombre del negocio.</span>';
+    else tag = '<span class="warn">No cabe en NTAG213: desmarca "Incluir en el link" en correo o negocio.</span>';
     $('meta').innerHTML = 'Largo en el tag: ' + bytes + ' bytes. ' + tag;
 
-    dibujarQR(actual);
+    var cv = $('qr'), ctx = cv.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+    pintarQR(ctx, actual, 0, 0, cv.width);
+
     $('res').classList.remove('hidden');
+    $('cardBox').classList.remove('hidden');
+    dibujarTarjeta();
     $('res').scrollIntoView({ behavior: 'smooth' });
   });
 
-  function dibujarQR(texto) {
-    var cv = $('qr'), ctx = cv.getContext('2d');
-    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+  // Dibuja el QR dentro de un cuadrado (x, y, lado), con margen blanco
+  function pintarQR(ctx, texto, x, y, lado) {
     if (typeof qrcode !== 'function') {
-      ctx.fillStyle = '#b3261e'; ctx.font = '28px sans-serif';
-      ctx.fillText('Sin conexión para el QR', 150, 330);
+      ctx.fillStyle = '#b3261e'; ctx.font = Math.round(lado / 16) + 'px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Sin conexión para el QR', x + lado / 2, y + lado / 2);
+      ctx.textAlign = 'left';
       return;
     }
     var qr = qrcode(0, 'M');
     qr.addData(unescape(encodeURIComponent(texto)));
     qr.make();
-    var n = qr.getModuleCount(), margen = 4;
-    var celda = Math.floor(cv.width / (n + margen * 2));
-    var off = Math.floor((cv.width - celda * n) / 2);
+    var n = qr.getModuleCount(), margen = 3;
+    var celda = Math.floor(lado / (n + margen * 2));
+    var off = Math.floor((lado - celda * n) / 2);
+    ctx.fillStyle = '#fff'; ctx.fillRect(x, y, lado, lado);
     ctx.fillStyle = '#000';
-    for (var y = 0; y < n; y++)
-      for (var x = 0; x < n; x++)
-        if (qr.isDark(y, x)) ctx.fillRect(off + x * celda, off + y * celda, celda, celda);
+    for (var r = 0; r < n; r++)
+      for (var c = 0; c < n; c++)
+        if (qr.isDark(r, c)) ctx.fillRect(x + off + c * celda, y + off + r * celda, celda, celda);
   }
+
+  // Ajusta el tamaño de letra para que el texto quepa en el ancho
+  function fuente(ctx, texto, peso, tam, ancho) {
+    do {
+      ctx.font = peso + ' ' + tam + 'px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+      if (ctx.measureText(texto).width <= ancho) break;
+      tam -= 2;
+    } while (tam > 20);
+    return tam;
+  }
+
+  function iconoNFC(ctx, cx, cy, r, color) {
+    ctx.save();
+    ctx.strokeStyle = color; ctx.lineCap = 'round';
+    ctx.lineWidth = r * 0.14;
+    for (var i = 1; i <= 3; i++) {
+      ctx.beginPath();
+      ctx.arc(cx - r * 0.45, cy, r * 0.3 * i, -Math.PI / 4, Math.PI / 4);
+      ctx.stroke();
+    }
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(cx - r * 0.45, cy, r * 0.1, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  function claro(hex) {
+    var v = parseInt(hex.slice(1), 16);
+    var l = (0.299 * (v >> 16) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255)) / 255;
+    return l > 0.6;
+  }
+
+  function redondo(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+
+  // Tarjeta 200 × 125 mm a 300 dpi (2362 × 1476 px)
+  function dibujarTarjeta() {
+    if (!datos) return;
+    var cv = $('card'), ctx = cv.getContext('2d');
+    var W = cv.width, H = cv.height;
+    var color = $('col').value;
+    var modo = $('modo').value;
+    var conQR = modo !== 'nfc';
+    var tinta = claro(color) ? '#1d2433' : '#ffffff';
+
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+
+    // Banner
+    var BH = 330;
+    ctx.fillStyle = color; ctx.fillRect(0, 0, W, BH);
+    if (banner) {
+      var s = Math.max(W / banner.width, BH / banner.height);
+      var iw = banner.width * s, ih = banner.height * s;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, W, BH); ctx.clip();
+      ctx.drawImage(banner, (W - iw) / 2, (BH - ih) / 2, iw, ih);
+      var gr = ctx.createLinearGradient(0, 0, W * 0.75, 0);
+      gr.addColorStop(0, 'rgba(0,0,0,.65)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gr; ctx.fillRect(0, 0, W, BH);
+      ctx.restore();
+      tinta = '#ffffff';
+    }
+    ctx.fillStyle = tinta;
+    ctx.textBaseline = 'alphabetic';
+    fuente(ctx, 'DATOS DE TRANSFERENCIA', '600', 54, W - 240);
+    ctx.globalAlpha = 0.85;
+    ctx.fillText('DATOS DE TRANSFERENCIA', 120, 125);
+    ctx.globalAlpha = 1;
+    var titulo = datos.g || datos.b;
+    fuente(ctx, titulo, '800', 120, W - 240);
+    ctx.fillText(titulo, 120, 255);
+
+    // Llamado
+    var llamado = { ambos: 'Escanea aquí o acerca tu teléfono', qr: 'Escanea aquí con tu cámara', nfc: 'Acerca tu teléfono aquí' }[modo];
+    ctx.fillStyle = '#1d2433';
+    ctx.textAlign = 'center';
+    fuente(ctx, llamado, '800', 88, W - 240);
+    ctx.fillText(llamado, W / 2, BH + 140);
+    ctx.textAlign = 'left';
+
+    // Columna derecha: QR o zona NFC
+    var top = BH + 210, bottom = H - 150;
+    var colDer = 760;
+    var xDer = W - 120 - colDer;
+    var lado = Math.min(colDer, bottom - top);
+    var xq = xDer + (colDer - lado) / 2;
+    if (conQR) {
+      ctx.fillStyle = '#ffffff';
+      redondo(ctx, xq - 20, top - 20, lado + 40, lado + 40, 30);
+      ctx.lineWidth = 8; ctx.strokeStyle = color; ctx.stroke();
+      pintarQR(ctx, actual, xq, top, lado);
+      if (modo === 'ambos') {
+        // Insignia NFC en la esquina del QR
+        var br = 95, bx = xq + lado + 20, by = top - 20;
+        ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fillStyle = color; ctx.fill();
+        ctx.lineWidth = 10; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+        iconoNFC(ctx, bx, by, br * 0.9, claro(color) ? '#1d2433' : '#ffffff');
+      }
+    } else {
+      var cx = xDer + colDer / 2, cy = top + lado / 2, rad = lado / 2 - 10;
+      ctx.setLineDash([30, 22]); ctx.lineWidth = 10; ctx.strokeStyle = color;
+      ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      iconoNFC(ctx, cx, cy, rad * 0.75, color);
+    }
+
+    // Columna izquierda: datos
+    var filas = [
+      ['Nombre', datos.n], ['RUT', formatoRut(datos.r)], ['Banco', datos.b],
+      ['Tipo de cuenta', datos.t], ['N° de cuenta', datos.c]
+    ];
+    if (datos.e) filas.push(['Correo', datos.e]);
+    if (datos.w) filas.push(['WhatsApp', '+' + datos.w]);
+    datos.x.forEach(function (l) {
+      var i = l.indexOf(':');
+      filas.push(i > 0 ? [l.slice(0, i).trim(), l.slice(i + 1).trim()] : ['', l]);
+    });
+
+    var xIzq = 120, anchoIzq = xDer - 100 - xIzq;
+    var alto = bottom - top + 20;
+    var paso = Math.min(150, alto / filas.length);
+    var tamL = Math.round(paso * 0.24), tamV = Math.round(paso * 0.42);
+    filas.forEach(function (f, i) {
+      var y = top + i * paso;
+      if (f[0]) {
+        ctx.fillStyle = '#6b7487';
+        ctx.font = '600 ' + tamL + 'px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+        ctx.fillText(f[0].toUpperCase(), xIzq, y + tamL);
+      }
+      ctx.fillStyle = '#1d2433';
+      fuente(ctx, f[1], '700', tamV, anchoIzq);
+      ctx.fillText(f[1], xIzq, y + tamL + tamV + 6);
+    });
+
+    // Pie
+    ctx.fillStyle = '#8a92a3';
+    ctx.textAlign = 'center';
+    fuente(ctx, '¿No funciona? Pide los datos al vendedor.', '500', 40, W - 240);
+    ctx.fillText('¿No funciona? Pide los datos al vendedor.', W / 2, H - 60);
+    ctx.textAlign = 'left';
+
+    // Borde de corte suave
+    ctx.lineWidth = 4; ctx.strokeStyle = '#d8dde5';
+    ctx.strokeRect(2, 2, W - 4, H - 4);
+  }
+
+  $('col').addEventListener('input', dibujarTarjeta);
+  $('modo').addEventListener('change', dibujarTarjeta);
+
+  $('img').addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    var lector = new FileReader();
+    lector.onload = function () {
+      var im = new Image();
+      im.onload = function () { banner = im; $('imgDel').classList.remove('hidden'); dibujarTarjeta(); };
+      im.src = lector.result;
+    };
+    lector.readAsDataURL(f);
+  });
+  $('imgDel').addEventListener('click', function () {
+    banner = null; $('img').value = ''; this.classList.add('hidden'); dibujarTarjeta();
+  });
+
+  function nombreArchivo(pref, ext) {
+    var nombre = ((datos && (datos.g || datos.n)) || 'cliente').toLowerCase()
+      .normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    return pref + '-' + nombre + '.' + ext;
+  }
+
+  // PDF tamaño carta vertical: tarjeta en la mitad superior (y opcionalmente otra abajo)
+  $('pdf').addEventListener('click', function () {
+    if (!window.jspdf) { alert('No se pudo cargar el generador de PDF. Revisa tu conexión.'); return; }
+    dibujarTarjeta();
+    var doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
+    var img = $('card').toDataURL('image/jpeg', 0.95);
+    var w = 200, h = 125, x0 = (215.9 - w) / 2, y0 = (139.7 - h) / 2;
+    doc.addImage(img, 'JPEG', x0, y0, w, h);
+    doc.setLineDashPattern([2, 2], 0);
+    doc.setDrawColor(170);
+    doc.line(5, 139.7, 210.9, 139.7);
+    if ($('c2').checked) doc.addImage(img, 'JPEG', x0, 139.7 + y0, w, h);
+    doc.setFontSize(7); doc.setTextColor(150);
+    doc.text('Cortar por la línea punteada', 107.95, 138, { align: 'center' });
+    doc.save(nombreArchivo('tarjeta', 'pdf'));
+  });
 
   $('copy').addEventListener('click', function () {
     var b = this;
@@ -208,9 +461,7 @@
 
   $('dl').addEventListener('click', function () {
     var a = document.createElement('a');
-    var nombre = ($('g').value || $('n').value || 'qr').toLowerCase()
-      .normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-');
-    a.download = 'qr-' + nombre + '.png';
+    a.download = nombreArchivo('qr', 'png');
     a.href = $('qr').toDataURL('image/png');
     a.click();
   });
