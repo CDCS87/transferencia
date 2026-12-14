@@ -332,7 +332,7 @@
     ctx.fillText(titulo, 120, 255);
 
     // Llamado
-    var llamado = { ambos: 'Escanea aquí o acerca tu teléfono', qr: 'Escanea aquí con tu cámara', nfc: 'Acerca tu teléfono aquí' }[modo];
+    var llamado = { ambos: 'Escanea o acerca tu teléfono para copiar los datos', qr: 'Escanea aquí con tu teléfono para copiar los datos', nfc: 'Acerca tu teléfono aquí para copiar los datos' }[modo];
     ctx.fillStyle = '#1d2433';
     ctx.textAlign = 'center';
     fuente(ctx, llamado, '800', 88, W - 240);
@@ -352,7 +352,7 @@
       pintarQR(ctx, actual, xq, top, lado);
       if (modo === 'ambos') {
         // Insignia NFC en la esquina del QR
-        var br = 95, bx = xq + lado + 20, by = top - 20;
+        var br = 95, bx = xq + lado + 20, by = top + lado + 20;
         ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2);
         ctx.fillStyle = color; ctx.fill();
         ctx.lineWidth = 10; ctx.strokeStyle = '#ffffff'; ctx.stroke();
@@ -441,9 +441,13 @@
     doc.setLineDashPattern([2, 2], 0);
     doc.setDrawColor(170);
     doc.line(5, 139.7, 210.9, 139.7);
-    if ($('c2').checked) doc.addImage(img, 'JPEG', x0, 139.7 + y0, w, h);
-    doc.setFontSize(7); doc.setTextColor(150);
-    doc.text('Cortar por la línea punteada', 107.95, 138, { align: 'center' });
+    if ($('c2').checked) {
+      doc.addImage(img, 'JPEG', x0, 139.7 + y0, w, h);
+    } else {
+      // Texto bajo la línea, en la parte que se descarta
+      doc.setFontSize(7); doc.setTextColor(150);
+      doc.text('Cortar por la línea punteada', 107.95, 143, { align: 'center' });
+    }
     doc.save(nombreArchivo('tarjeta', 'pdf'));
   });
 
